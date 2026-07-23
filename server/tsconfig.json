@@ -10,9 +10,16 @@
     "strict": true,
     "esModuleInterop": true,
 
-    "types": ["node"],
-
     "sourceMap": true,
-    "skipLibCheck": true
-  }
+    "skipLibCheck": true,
+
+    "typeRoots": [
+      "./types",
+      "./node_modules/@types"
+    ]
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.d.ts"
+  ]
 }

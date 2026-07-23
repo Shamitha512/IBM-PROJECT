@@ -1,7 +1,19 @@
 import express from 'express';
+import dbConnect from './config/db';
+import dotenv from 'dotenv';
+import authRoutes from './routes/auth.routes';
+import cors from 'cors';
+
+dotenv.config();
 
 const app : express.Application = express();
-const port : number = 3000;
+const port: number = 3000;
+
+app.use(cors());
+app.use(express.json());
+app.use('/auth', authRoutes);
+
+dbConnect();
 
 
 
