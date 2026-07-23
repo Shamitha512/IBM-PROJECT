@@ -21,6 +21,7 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "gitignore": "^0.7.0",
-    "http": "^0.0.1-security"
+    "http": "^0.0.1-security",
+    "mongoose": "^9.8.0"
   }
 }
