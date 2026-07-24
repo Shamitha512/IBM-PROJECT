@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import Task from "../models/Task";
+import { logUserActivity } from "../utils/activityLogger";
 
 // Create Task
 export const createTask = async (req: Request, res: Response) => {
@@ -24,6 +25,11 @@ export const createTask = async (req: Request, res: Response) => {
       completed: status === "Completed",
       user: userId,
     });
+
+    await logUserActivity(userId, "task_created", 1, { taskId: task._id, title });
+    if (status === "Completed") {
+      await logUserActivity(userId, "task_completed", 1, { taskId: task._id, title });
+    }
 
     return res.status(201).json({
       message: "Task created successfully",
@@ -92,6 +98,8 @@ export const updateTask = async (req: Request, res: Response) => {
 
     const userId = req.user?.id;
 
+    const existingTask = await Task.findOne({ _id: id, user: userId });
+
     const updatedTask = await Task.findOneAndUpdate(
       {
         _id: id,
@@ -110,6 +118,14 @@ export const updateTask = async (req: Request, res: Response) => {
       return res.status(404).json({
         message: "Task not found",
       });
+    }
+
+    if (userId) {
+      if (req.body.status === "Completed" && existingTask?.status !== "Completed") {
+        await logUserActivity(userId, "task_completed", 1, { taskId: id, title: updatedTask.title });
+      } else {
+        await logUserActivity(userId, "task_updated", 1, { taskId: id, title: updatedTask.title });
+      }
     }
 
     return res.status(200).json({

@@ -1,5 +1,20 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import {
+  CheckCircle2,
+  Clock,
+  AlertTriangle,
+  Calendar,
+  Sparkles,
+  Bot,
+  Send,
+  X,
+  Plus,
+  ArrowUpRight,
+  ListTodo,
+  AlertCircle,
+  FileText,
+} from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { requestJson } from '../lib/api'
 import type { DashboardData, Meeting, Task } from '../types/api'
@@ -12,12 +27,31 @@ function formatDate(value?: string) {
     : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-function StatCard({ label, value, detail }: { label: string; value: number; detail: string }) {
+function StatCard({
+  label,
+  value,
+  detail,
+  icon: Icon,
+  badgeColor,
+}: {
+  label: string
+  value: number
+  detail: string
+  icon: React.ElementType
+  badgeColor: string
+}) {
   return (
     <article className="stat-card">
-      <span>{label}</span>
-      <strong>{value}</strong>
-      <p>{detail}</p>
+      <div className="stat-card__top">
+        <div className={`stat-card__icon-box ${badgeColor}`}>
+          <Icon className="w-5 h-5" />
+        </div>
+        <span className="stat-card__label">{label}</span>
+      </div>
+      <div className="stat-card__body">
+        <strong className="stat-card__value">{value}</strong>
+        <p className="stat-card__detail">{detail}</p>
+      </div>
     </article>
   )
 }
@@ -35,22 +69,22 @@ function buildSuggestion(tasks: Task[], meetings: Meeting[]) {
   const nextTask = tasks.find((task) => task.status !== 'Completed')
 
   if (overdue.length > 0) {
-    return `Start with ${overdue[0].title}. ${overdue.length} task(s) are overdue.`
+    return `Start with "${overdue[0].title}". ${overdue.length} task(s) are overdue.`
   }
 
   if (highPriority.length > 0) {
-    return `Focus on ${highPriority[0].title} first.`
+    return `Focus on high priority item "${highPriority[0].title}".`
   }
 
   if (unsummarizedMeetings.length > 0) {
-    return `Summarize ${unsummarizedMeetings[0].title} next.`
+    return `Review meeting transcript for "${unsummarizedMeetings[0].title}".`
   }
 
   if (nextTask) {
-    return `Next up: ${nextTask.title}.`
+    return `Next up: "${nextTask.title}".`
   }
 
-  return 'You are clear for now.'
+  return 'All current items are clear!'
 }
 
 function hashText(value: string) {
@@ -69,11 +103,11 @@ export function DashboardPage() {
   const [upcoming, setUpcoming] = useState<Task[]>([])
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [botOpen, setBotOpen] = useState(true)
+  const [botOpen, setBotOpen] = useState(false)
   const [botInput, setBotInput] = useState('')
   const [botThinking, setBotThinking] = useState(false)
   const [chat, setChat] = useState<ChatMessage[]>([
-    { id: 1, role: 'bot', text: 'Tell me what you want to handle.' },
+    { id: 1, role: 'bot', text: 'Hello! I am your AI Workspace assistant. Ask me anything about your tasks or meetings.' },
   ])
 
   useEffect(() => {
@@ -124,66 +158,38 @@ export function DashboardPage() {
 
     if (/^(hi|hey|hello|yo|sup)\b/.test(lowerText)) {
       return pickVariant(userText, [
-        `Hey. ${botSuggestion}`,
-        `Hi. ${highPriorityTasks} high-priority task(s) are waiting.`,
-        `Hello. ${meetingCount} meeting(s) are in your workspace.`,
+        `Hey! ${botSuggestion}`,
+        `Hi there. You have ${highPriorityTasks} high-priority task(s) waiting.`,
+        `Hello! ${meetingCount} meeting recording(s) in your vault.`,
       ])
     }
 
     if (lowerText.includes('today') || lowerText.includes('plan') || lowerText.includes('do now')) {
       return pickVariant(userText, [
-        `Today: ${overdueTasks > 0 ? `clear ${overdueTasks} overdue item(s)` : 'start with your next task'}.`,
-        `Plan: ${nextTask ? `move ${nextTask.title}` : 'pick one task and finish it'}.`,
-        `Focus on ${highPriorityTasks > 0 ? `${highPriorityTasks} urgent item(s)` : 'one task at a time'}.`,
+        `Action Plan: ${overdueTasks > 0 ? `clear ${overdueTasks} overdue item(s)` : 'tackle your next active task'}.`,
+        `Recommendation: ${nextTask ? `move "${nextTask.title}" forward` : 'create a new task'}.`,
+        `Focus: ${highPriorityTasks > 0 ? `${highPriorityTasks} urgent task(s)` : 'work through your task queue'}.`,
       ])
     }
 
     if (lowerText.includes('task')) {
       return pickVariant(userText, [
-        nextTask ? `Work on ${nextTask.title} first.` : 'No active tasks right now.',
-        nextTask ? `Your next task is ${nextTask.title}.` : 'Task list looks clear.',
-        nextTask ? `${nextTask.title} is the next move.` : 'Nothing is waiting in tasks.',
+        nextTask ? `Work on "${nextTask.title}" first.` : 'No pending tasks right now.',
+        nextTask ? `Your next task is "${nextTask.title}".` : 'Your task list is clear.',
       ])
     }
 
     if (lowerText.includes('meeting')) {
       return pickVariant(userText, [
-        nextMeeting ? `Review ${nextMeeting.title} next.` : 'All meetings look clear.',
-        nextMeeting ? `${nextMeeting.title} still needs a summary.` : 'No meeting needs attention right now.',
-        nextMeeting ? `You can summarize ${nextMeeting.title} now.` : 'Meeting queue is empty.',
-      ])
-    }
-
-    if (lowerText.includes('priority') || lowerText.includes('urgent')) {
-      const urgent = upcoming.find((task) => task.priority === 'High')
-      return pickVariant(userText, [
-        urgent ? `Urgent item: ${urgent.title}.` : 'No urgent task is standing out.',
-        urgent ? `High priority: ${urgent.title}.` : 'Nothing urgent is flagged right now.',
-        urgent ? `Start with ${urgent.title}.` : 'Your high priority list is clear.',
-      ])
-    }
-
-    if (lowerText.includes('summary') || lowerText.includes('summarize')) {
-      return pickVariant(userText, [
-        nextMeeting ? `${nextMeeting.title} needs a summary.` : 'No meeting summary is pending.',
-        meetingCount > 0 ? `${meetingCount} meeting(s) are stored. Pick one to summarize.` : 'No meetings yet.',
-        nextMeeting ? `Summarize ${nextMeeting.title} to keep things moving.` : 'Summary queue is empty.',
-      ])
-    }
-
-    if (lowerText.includes('count') || lowerText.includes('stats') || lowerText.includes('how many')) {
-      return pickVariant(userText, [
-        `You have ${totalTasks} task(s), ${meetingCount} meeting(s), and ${overdueTasks} overdue item(s).`,
-        `Workspace totals: ${totalTasks} task(s) and ${meetingCount} meeting(s).`,
-        `Right now there are ${highPriorityTasks} high-priority task(s).`,
+        nextMeeting ? `Review "${nextMeeting.title}" next.` : 'All meetings are summarized.',
+        nextMeeting ? `Meeting "${nextMeeting.title}" is ready for review.` : 'No meeting actions pending.',
       ])
     }
 
     return pickVariant(userText, [
       botSuggestion,
-      `I’m tracking ${totalTasks} task(s) and ${meetingCount} meeting(s).`,
-      overdueTasks > 0 ? `There are ${overdueTasks} overdue item(s) I would clear first.` : botSuggestion,
-      highPriorityTasks > 0 ? `I see ${highPriorityTasks} urgent task(s) to handle.` : botSuggestion,
+      `Workspace status: ${totalTasks} total task(s), ${meetingCount} meeting(s).`,
+      overdueTasks > 0 ? `Attention needed: ${overdueTasks} overdue task(s).` : botSuggestion,
     ])
   }
 
@@ -231,59 +237,170 @@ export function DashboardPage() {
       setChat((current) => [...current, { id: botMessageId, role: 'bot', text: response.reply }])
     } catch (error) {
       setChat((current) => [...current, { id: botMessageId, role: 'bot', text: pushBotReply(text) }])
-      console.error('Bot request failed:', error)
+      console.error('Bot request error:', error)
     } finally {
       setBotThinking(false)
     }
   }
 
   if (busy) {
-    return <div className="page-card">Loading dashboard...</div>
+    return (
+      <div className="loading-container">
+        <div className="loading-spinner" />
+        <p>Telemetry sync in progress...</p>
+      </div>
+    )
   }
 
   return (
     <div className="page-stack">
+      {/* Top Banner */}
       <div className="page-card page-card--hero">
-        <div>
-          <span className="page-card__eyebrow">Dashboard</span>
-          <h3>Overview</h3>
-          <p>Current work at a glance.</p>
+        <div className="page-card__hero-content">
+          <div className="hero-badge">
+            <Sparkles className="w-4 h-4 text-indigo-400 mr-1.5" />
+            <span>Workspace Telemetry</span>
+          </div>
+          <h3>Dashboard Overview</h3>
+          <p>Real-time analytics and upcoming work priority signals.</p>
         </div>
-        <button type="button" className="secondary-action" onClick={() => navigate('/app/tasks')}>
-          Open tasks
-        </button>
+        <div className="page-card__hero-actions">
+          <button type="button" className="primary-action" onClick={() => navigate('/app/tasks')}>
+            <Plus className="w-4 h-4 mr-1.5" />
+            <span>Manage Tasks</span>
+          </button>
+        </div>
       </div>
 
-      {error && <div className="page-card page-card--error">{error}</div>}
+      {error && (
+        <div className="page-card page-card--error">
+          <AlertCircle className="w-5 h-5 mr-2 text-rose-400 inline-block" />
+          <span>{error}</span>
+        </div>
+      )}
 
+      {/* Stat Cards Grid */}
       <div className="stats-grid stats-grid--route">
-        <StatCard label="Total tasks" value={dashboard?.totalTasks ?? 0} detail="All records in your workspace" />
-        <StatCard label="Todo" value={dashboard?.todoTasks ?? 0} detail="Waiting to be started" />
-        <StatCard label="In progress" value={dashboard?.inProgressTasks ?? 0} detail="Active work items" />
-        <StatCard label="Completed" value={dashboard?.completedTasks ?? 0} detail="Finished work" />
-        <StatCard label="High priority" value={dashboard?.highPriorityTasks ?? 0} detail="Requires attention" />
-        <StatCard label="Overdue" value={dashboard?.overdueTasks ?? 0} detail="Past due and unfinished" />
+        <StatCard
+          label="Total Tasks"
+          value={dashboard?.totalTasks ?? 0}
+          detail="All records in database"
+          icon={ListTodo}
+          badgeColor="badge-indigo"
+        />
+        <StatCard
+          label="To Do"
+          value={dashboard?.todoTasks ?? 0}
+          detail="Pending execution"
+          icon={Clock}
+          badgeColor="badge-cyan"
+        />
+        <StatCard
+          label="In Progress"
+          value={dashboard?.inProgressTasks ?? 0}
+          detail="Active development"
+          icon={Calendar}
+          badgeColor="badge-violet"
+        />
+        <StatCard
+          label="Completed"
+          value={dashboard?.completedTasks ?? 0}
+          detail="Successfully finished"
+          icon={CheckCircle2}
+          badgeColor="badge-emerald"
+        />
+        <StatCard
+          label="High Priority"
+          value={dashboard?.highPriorityTasks ?? 0}
+          detail="Urgent execution required"
+          icon={AlertTriangle}
+          badgeColor="badge-amber"
+        />
+        <StatCard
+          label="Overdue"
+          value={dashboard?.overdueTasks ?? 0}
+          detail="Exceeded target timeline"
+          icon={AlertCircle}
+          badgeColor="badge-rose"
+        />
       </div>
 
-      <div className="split-grid">
+      {/* Split Section: Upcoming Tasks & Recent Meetings */}
+      <div className="grid-2col">
         <section className="page-card">
           <div className="page-card__header">
-            <h3>Upcoming tasks</h3>
-            <span>{upcoming.length} items</span>
+            <div className="flex items-center gap-2">
+              <ListTodo className="w-5 h-5 text-indigo-400" />
+              <h3>Upcoming Tasks</h3>
+            </div>
+            <button type="button" className="ghost-btn" onClick={() => navigate('/app/tasks')}>
+              <span>View all</span>
+              <ArrowUpRight className="w-4 h-4 ml-1" />
+            </button>
           </div>
-          <div className="stack-list stack-list--tight">
+
+          <div className="stack-list">
             {upcoming.length === 0 ? (
-              <p className="empty-state">No upcoming tasks yet.</p>
+              <div className="empty-state">
+                <CheckCircle2 className="w-8 h-8 text-slate-500 mb-2 opacity-50" />
+                <p>No upcoming tasks queued.</p>
+              </div>
             ) : (
-              upcoming.map((task) => (
+              upcoming.slice(0, 5).map((task) => (
                 <article className="stack-item" key={task._id}>
-                  <div>
-                    <strong>{task.title}</strong>
-                    <p>{task.category}</p>
+                  <div className="stack-item__info">
+                    <div className="flex items-center gap-2">
+                      <strong>{task.title}</strong>
+                      <span className={`priority-pill priority-pill--${task.priority.toLowerCase()}`}>
+                        {task.priority}
+                      </span>
+                    </div>
+                    <p>{task.category} • {task.description || 'No description'}</p>
                   </div>
                   <div className="stack-item__meta">
-                    <span className="status-pill">{task.status}</span>
-                    <small>{formatDate(task.dueDate)}</small>
+                    <span className={`status-pill status-pill--${task.status.toLowerCase().replace(/\s+/g, '-')}`}>
+                      {task.status}
+                    </span>
+                    <small className="flex items-center gap-1 text-slate-400">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>{formatDate(task.dueDate)}</span>
+                    </small>
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+        </section>
+
+        <section className="page-card">
+          <div className="page-card__header">
+            <div className="flex items-center gap-2">
+              <FileText className="w-5 h-5 text-violet-400" />
+              <h3>Recent Meetings</h3>
+            </div>
+            <button type="button" className="ghost-btn" onClick={() => navigate('/app/meetings')}>
+              <span>Vault</span>
+              <ArrowUpRight className="w-4 h-4 ml-1" />
+            </button>
+          </div>
+
+          <div className="stack-list">
+            {meetings.length === 0 ? (
+              <div className="empty-state">
+                <FileText className="w-8 h-8 text-slate-500 mb-2 opacity-50" />
+                <p>No meetings uploaded yet.</p>
+              </div>
+            ) : (
+              meetings.slice(0, 5).map((meeting) => (
+                <article className="stack-item" key={meeting._id}>
+                  <div className="stack-item__info">
+                    <strong>{meeting.title}</strong>
+                    <p>{meeting.summary ? meeting.summary.slice(0, 70) + '...' : 'Recording uploaded • Pending summary'}</p>
+                  </div>
+                  <div className="stack-item__meta">
+                    <span className="badge badge-purple">
+                      {meeting.summary ? 'Summarized' : 'Audio Saved'}
+                    </span>
                   </div>
                 </article>
               ))
@@ -292,45 +409,62 @@ export function DashboardPage() {
         </section>
       </div>
 
+      {/* Floating AI Bot Assistant */}
       <div className={botOpen ? 'bot-float bot-float--open' : 'bot-float'}>
-        <button type="button" className="bot-float__toggle" onClick={() => setBotOpen((current) => !current)}>
-          <span className="bot-avatar">MG</span>
-          <span>ManageMe Bot</span>
-        </button>
-
-        {botOpen && (
+        {!botOpen ? (
+          <button type="button" className="bot-float__toggle" onClick={() => setBotOpen(true)}>
+            <div className="bot-avatar">
+              <Bot className="w-5 h-5 text-indigo-300" />
+            </div>
+            <div className="bot-float__toggle-text">
+              <span>AI Assistant</span>
+              <small>Ask anything</small>
+            </div>
+          </button>
+        ) : (
           <section className="page-card page-card--accent bot-float__panel">
             <div className="bot-panel">
               <div className="bot-panel__header">
-                <div className="bot-avatar">MG</div>
-                <div>
-                  <strong>ManageMe Bot</strong>
-                  <p>{botSuggestion}</p>
+                <div className="flex items-center gap-2.5">
+                  <div className="bot-avatar">
+                    <Bot className="w-5 h-5 text-indigo-300" />
+                  </div>
+                  <div>
+                    <strong>AI Assistant</strong>
+                    <p className="text-xs text-indigo-200/80">{botSuggestion}</p>
+                  </div>
                 </div>
-                <button type="button" className="toggle-chip" onClick={() => setBotOpen(false)}>
-                  Close
+                <button type="button" className="icon-btn" onClick={() => setBotOpen(false)}>
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {botThinking && <div className="bot-thinking">Thinking...</div>}
-
               <div className="bot-chat">
                 {chat.map((message) => (
-                  <div key={message.id} className={message.role === 'bot' ? 'bot-bubble bot-bubble--bot' : 'bot-bubble bot-bubble--user'}>
+                  <div
+                    key={message.id}
+                    className={message.role === 'bot' ? 'bot-bubble bot-bubble--bot' : 'bot-bubble bot-bubble--user'}
+                  >
                     {message.text}
                   </div>
                 ))}
+                {botThinking && (
+                  <div className="bot-bubble bot-bubble--bot bot-thinking">
+                    <Sparkles className="w-4 h-4 animate-spin text-indigo-400 mr-2 inline" />
+                    <span>Analyzing workspace telemetry...</span>
+                  </div>
+                )}
               </div>
 
               <form className="bot-input" onSubmit={handleBotSubmit}>
                 <input
                   value={botInput}
                   onChange={(event) => setBotInput(event.target.value)}
-                  placeholder="Ask about tasks or meetings"
+                  placeholder="Ask about tasks or meetings..."
                   disabled={botThinking}
                 />
-                <button type="submit" className="primary-action" disabled={botThinking}>
-                  {botThinking ? '...' : 'Send'}
+                <button type="submit" className="primary-action primary-action--icon" disabled={botThinking || !botInput.trim()}>
+                  <Send className="w-4 h-4" />
                 </button>
               </form>
             </div>
@@ -340,3 +474,4 @@ export function DashboardPage() {
     </div>
   )
 }
+

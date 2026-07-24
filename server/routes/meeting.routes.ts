@@ -14,7 +14,17 @@ const router = Router();
 router.post(
   "/",
   authMiddleware,
-  upload.single("meeting"),
+  (req, res, next) => {
+    upload.single("meeting")(req, res, (err) => {
+      if (err) {
+        return res.status(400).json({
+          success: false,
+          message: err.message,
+        });
+      }
+      next();
+    });
+  },
   uploadMeeting
 );
 

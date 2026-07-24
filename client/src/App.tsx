@@ -8,6 +8,7 @@ import { MeetingsPage } from './pages/MeetingsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { TasksPage } from './pages/TasksPage'
+import { AnalyticsPage } from './pages/AnalyticsPage'
 import { ProtectedRoute } from './routes/ProtectedRoute'
 import { PublicRoute } from './routes/PublicRoute'
 import './App.css'
@@ -45,6 +46,7 @@ function App() {
               <Route path="tasks" element={<TasksPage />} />
               <Route path="meetings" element={<MeetingsPage />} />
               <Route path="ai" element={<AiPage />} />
+              <Route path="analytics" element={<AnalyticsPage />} />
               <Route path="profile" element={<ProfilePage />} />
             </Route>
           </Route>

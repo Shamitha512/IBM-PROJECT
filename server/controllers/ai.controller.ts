@@ -1,5 +1,7 @@
 import type { Request, Response } from "express";
 import { AuthRequest } from "../middleware/auth.middleware";
+import Task from "../models/Task";
+import { logUserActivity } from "../utils/activityLogger";
 
 interface ChatRequestBody {
   message?: string;
@@ -36,6 +38,40 @@ function buildWorkspaceSummary(body: ChatRequestBody) {
     meetings,
     history: body.history?.slice(-6) ?? [],
   });
+}
+
+function getMlServiceUrl() {
+  return process.env.ML_SERVICE_URL?.replace(/\/$/, "");
+}
+
+async function callMlService(body: ChatRequestBody) {
+  const serviceUrl = getMlServiceUrl();
+
+  if (!serviceUrl) {
+    throw new Error("ML_SERVICE_URL is missing");
+  }
+
+  const response = await fetch(`${serviceUrl}/chat`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`ML service error: ${response.status} ${errorText}`);
+  }
+
+  const payload = (await response.json()) as { reply?: string };
+  const reply = payload.reply?.trim();
+
+  if (!reply) {
+    throw new Error("ML service returned an empty reply");
+  }
+
+  return reply;
 }
 
 async function callMistral(message: string, context: string) {
@@ -122,10 +158,16 @@ export const chatWithBot = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Message is required" });
     }
 
+    // Log AI activity
+    await logUserActivity(authRequest.user.id, "ai_query", 1, { query: message.slice(0, 50) });
+
     const context = buildWorkspaceSummary(body);
 
     try {
-      const reply = await callMistral(message, context);
+      const reply = await callMlService(body).catch(async (error) => {
+        console.warn("ML service unavailable, falling back to direct Mistral call:", error);
+        return callMistral(message, context);
+      });
       return res.status(200).json({ reply });
     } catch (error) {
       console.error("Mistral chat fallback:", error);
@@ -133,6 +175,155 @@ export const chatWithBot = async (req: Request, res: Response) => {
     }
   } catch (error) {
     console.error(error);
+    return res.status(500).json({ message: "Internal Server Error" });
+  }
+};
+
+// AI Schedule Planner Generator
+export const generateSchedule = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+    const tasks = await Task.find({ user: userId, status: { $ne: "Completed" } }).sort({ priority: -1, dueDate: 1 });
+
+    const serviceUrl = getMlServiceUrl();
+    if (serviceUrl) {
+      try {
+        const mlRes = await fetch(`${serviceUrl}/schedule`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tasks }),
+        });
+        if (mlRes.ok) {
+          const scheduleData = await mlRes.json();
+          await logUserActivity(userId, "ai_schedule", 1);
+          return res.status(200).json(scheduleData);
+        }
+      } catch (err) {
+        console.warn("ML service schedule fallback:", err);
+      }
+    }
+
+    // Fallback schedule generator
+    const slots = [];
+    let startHour = 9;
+
+    function formatHour(h: number) {
+      const period = h < 12 ? "AM" : "PM";
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${h12.toString().padStart(2, "0")}:00 ${period}`;
+    }
+
+    if (tasks.length === 0) {
+      slots.push({
+        time: `${formatHour(9)} - ${formatHour(10)}`,
+        title: "Workspace Setup & Brainstorming",
+        type: "Focus Block",
+        reason: "No pending tasks found. Use this time to outline project goals.",
+      });
+    } else {
+      tasks.slice(0, 6).forEach((t, i) => {
+        slots.push({
+          time: `${formatHour(startHour)} - ${formatHour(startHour + 1)}`,
+          title: `Focus: ${t.title}`,
+          type: t.priority === "High" ? "Deep Focus" : "Standard Work",
+          priority: t.priority,
+          category: t.category,
+          reason: `${t.priority} priority item under ${t.category || "General"}${t.dueDate ? `. Due: ${new Date(t.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}.`,
+        });
+        startHour += 1;
+        if (i === 1) {
+          slots.push({
+            time: `${formatHour(startHour)} - ${formatHour(startHour)}`.replace(":00", ":15").replace(/ - \d+:00 (AM|PM)/, ` - ${formatHour(startHour).replace(":00", ":15")}`),
+            title: "Hydration & Cognitive Break",
+            type: "Rest",
+            reason: "Short interval to reset focus and reduce burnout risk.",
+          });
+          startHour += 0; // break doesn't consume a full hour slot
+        }
+      });
+
+      // Add wrap-up block
+      slots.push({
+        time: `${formatHour(startHour)} - ${formatHour(startHour + 1)}`,
+        title: "Review, Notes & Daily Wrap-up",
+        type: "Review",
+        reason: "Consolidate progress, update task statuses and plan for tomorrow.",
+      });
+    }
+
+    await logUserActivity(userId, "ai_schedule", 1);
+
+    return res.status(200).json({
+      success: true,
+      summary: "AI Auto-Schedule generated based on task priorities and deadline telemetry.",
+      slots,
+    });
+  } catch (error) {
+    console.error("Error generating schedule:", error);
+    return res.status(500).json({ message: "Internal Server Error" });
+  }
+};
+
+// AI Task Deconstructor (Break complex task into subtasks)
+export const deconstructTask = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+    const { taskId, title, description } = req.body;
+    let targetTitle = title;
+    let targetDesc = description;
+
+    if (taskId) {
+      const taskDoc = await Task.findOne({ _id: taskId, user: userId });
+      if (taskDoc) {
+        targetTitle = taskDoc.title;
+        targetDesc = taskDoc.description;
+      }
+    }
+
+    if (!targetTitle) {
+      return res.status(400).json({ message: "Task title or valid taskId is required" });
+    }
+
+    const serviceUrl = getMlServiceUrl();
+    if (serviceUrl) {
+      try {
+        const mlRes = await fetch(`${serviceUrl}/deconstruct`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: targetTitle, description: targetDesc }),
+        });
+        if (mlRes.ok) {
+          const deconstructData = await mlRes.json();
+          await logUserActivity(userId, "ai_deconstruct", 1);
+          return res.status(200).json(deconstructData);
+        }
+      } catch (err) {
+        console.warn("ML service deconstruct fallback:", err);
+      }
+    }
+
+    // Smart Fallback Deconstruction
+    const subtasks = [
+      { title: `Define requirements & scope for ${targetTitle}`, priority: "High", category: "Planning", duration: "30 mins" },
+      { title: `Execute core implementation steps`, priority: "High", category: "Execution", duration: "60 mins" },
+      { title: `Perform testing, edge-case verification & review`, priority: "Medium", category: "QA", duration: "30 mins" },
+      { title: `Finalize documentation & mark milestone complete`, priority: "Low", category: "Documentation", duration: "15 mins" },
+    ];
+
+    await logUserActivity(userId, "ai_deconstruct", 1);
+
+    return res.status(200).json({
+      success: true,
+      originalTask: targetTitle,
+      suggestedSubtasks: subtasks,
+      totalEstimatedTime: "2.25 hours",
+    });
+  } catch (error) {
+    console.error("Error deconstructing task:", error);
     return res.status(500).json({ message: "Internal Server Error" });
   }
 };

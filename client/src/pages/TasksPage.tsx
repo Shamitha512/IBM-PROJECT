@@ -1,4 +1,17 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  CheckSquare,
+  Plus,
+  Edit3,
+  Trash2,
+  Calendar,
+  Tag,
+  AlertCircle,
+  Filter,
+  RotateCcw,
+  Sparkles,
+  Search,
+} from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { requestJson } from '../lib/api'
 import type { Task, TaskPriority, TaskStatus } from '../types/api'
@@ -22,6 +35,7 @@ export function TasksPage() {
   const { token } = useAuth()
   const [tasks, setTasks] = useState<Task[]>([])
   const [filter, setFilter] = useState<TaskFilter>('All')
+  const [searchQuery, setSearchQuery] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState(emptyTask)
   const [busy, setBusy] = useState(false)
@@ -52,7 +66,16 @@ export function TasksPage() {
     }
   }, [token])
 
-  const visibleTasks = useMemo(() => tasks.filter((task) => filter === 'All' || task.status === filter), [tasks, filter])
+  const visibleTasks = useMemo(() => {
+    return tasks.filter((task) => {
+      const matchesFilter = filter === 'All' || task.status === filter
+      const matchesSearch =
+        task.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        task.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (task.description && task.description.toLowerCase().includes(searchQuery.toLowerCase()))
+      return matchesFilter && matchesSearch
+    })
+  }, [tasks, filter, searchQuery])
 
   function resetForm() {
     setEditingId(null)
@@ -133,110 +156,209 @@ export function TasksPage() {
   return (
     <div className="page-stack">
       <div className="page-card page-card--hero">
-        <div>
-          <span className="page-card__eyebrow">Tasks</span>
-          <h3>{editingId ? 'Edit task' : 'Create task'}</h3>
-          <p>Task board.</p>
+        <div className="page-card__hero-content">
+          <div className="hero-badge">
+            <CheckSquare className="w-4 h-4 text-cyan-400 mr-1.5" />
+            <span>Task Pipeline</span>
+          </div>
+          <h3>{editingId ? 'Edit Work Item' : 'Create New Task'}</h3>
+          <p>Organize, schedule, and execute work across your workspace.</p>
         </div>
-        <button type="button" className="secondary-action" onClick={resetForm}>
-          Clear form
-        </button>
+        <div className="page-card__hero-actions">
+          {editingId && (
+            <button type="button" className="ghost-btn" onClick={resetForm}>
+              <RotateCcw className="w-4 h-4 mr-1.5" />
+              <span>Cancel Edit</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {message && <div className="page-card page-card--notice">{message}</div>}
+      {message && (
+        <div className="page-card page-card--notice flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-emerald-400" />
+          <span>{message}</span>
+        </div>
+      )}
 
-      <div className="split-grid">
+      <div className="grid-2col">
+        {/* Form Column */}
         <form className="page-card form-card" onSubmit={handleSubmit}>
+          <div className="form-card__title">
+            <Plus className="w-5 h-5 text-indigo-400" />
+            <h4>{editingId ? 'Update Details' : 'Task Specification'}</h4>
+          </div>
+
           <div className="form-grid">
-            <label>
-              <span>Title</span>
-              <input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} required />
+            <label className="input-group">
+              <span>Task Title</span>
+              <input
+                value={form.title}
+                onChange={(event) => setForm({ ...form, title: event.target.value })}
+                placeholder="e.g. Implement OAuth Flow"
+                required
+              />
             </label>
 
-            <label>
-              <span>Category</span>
-              <input value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} />
+            <label className="input-group">
+              <span>Category / Tag</span>
+              <div className="input-wrapper">
+                <Tag className="input-icon" />
+                <input
+                  value={form.category}
+                  onChange={(event) => setForm({ ...form, category: event.target.value })}
+                  placeholder="e.g. Engineering"
+                />
+              </div>
             </label>
 
-            <label className="form-grid__wide">
+            <label className="input-group form-grid__wide">
               <span>Description</span>
-              <textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} rows={4} />
+              <textarea
+                value={form.description}
+                onChange={(event) => setForm({ ...form, description: event.target.value })}
+                placeholder="Provide acceptance criteria or notes..."
+                rows={3}
+              />
             </label>
 
-            <label>
-              <span>Priority</span>
-              <select value={form.priority} onChange={(event) => setForm({ ...form, priority: event.target.value as TaskPriority })}>
+            <label className="input-group">
+              <span>Priority Level</span>
+              <select
+                value={form.priority}
+                onChange={(event) => setForm({ ...form, priority: event.target.value as TaskPriority })}
+              >
                 {taskPriorities.map((priority) => (
-                  <option key={priority} value={priority}>{priority}</option>
+                  <option key={priority} value={priority}>
+                    {priority} Priority
+                  </option>
                 ))}
               </select>
             </label>
 
-            <label>
-              <span>Status</span>
-              <select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as TaskStatus })}>
+            <label className="input-group">
+              <span>Current Status</span>
+              <select
+                value={form.status}
+                onChange={(event) => setForm({ ...form, status: event.target.value as TaskStatus })}
+              >
                 {taskStatuses.map((status) => (
-                  <option key={status} value={status}>{status}</option>
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
                 ))}
               </select>
             </label>
 
-            <label>
-              <span>Due date</span>
-              <input type="date" value={form.dueDate} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} />
+            <label className="input-group">
+              <span>Target Due Date</span>
+              <div className="input-wrapper">
+                <Calendar className="input-icon" />
+                <input
+                  type="date"
+                  value={form.dueDate}
+                  onChange={(event) => setForm({ ...form, dueDate: event.target.value })}
+                />
+              </div>
             </label>
           </div>
 
           <div className="form-actions">
             <button type="submit" className="primary-action" disabled={busy}>
-              {busy ? 'Saving...' : editingId ? 'Update task' : 'Create task'}
+              <Plus className="w-4 h-4 mr-1.5" />
+              <span>{busy ? 'Saving...' : editingId ? 'Update Task' : 'Save New Task'}</span>
             </button>
             <button type="button" className="secondary-action" onClick={resetForm}>
-              Reset
+              <span>Reset</span>
             </button>
           </div>
         </form>
 
+        {/* Task List Column */}
         <section className="page-card">
-          <div className="page-card__header page-card__header--wrap">
-            <h3>Task list</h3>
-            <div className="filter-group">
-              {taskFilters.map((item) => (
-                <button key={item} type="button" className={filter === item ? 'filter-chip filter-chip--active' : 'filter-chip'} onClick={() => setFilter(item)}>
-                  {item}
-                </button>
-              ))}
+          <div className="page-card__header flex-col md:flex-row gap-4 items-start md:items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Filter className="w-5 h-5 text-indigo-400" />
+              <h3>Task Queue ({visibleTasks.length})</h3>
+            </div>
+
+            <div className="flex items-center gap-2 w-full md:w-auto">
+              <div className="input-wrapper input-wrapper--sm">
+                <Search className="input-icon" />
+                <input
+                  type="text"
+                  placeholder="Filter tasks..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="py-1.5 text-sm"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="stack-list stack-list--tight">
+          {/* Filter Chips */}
+          <div className="filter-group mb-4">
+            {taskFilters.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={filter === item ? 'filter-chip filter-chip--active' : 'filter-chip'}
+                onClick={() => setFilter(item)}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+
+          <div className="stack-list">
             {visibleTasks.length === 0 ? (
-              <p className="empty-state">No tasks available for this filter.</p>
+              <div className="empty-state">
+                <AlertCircle className="w-8 h-8 text-slate-500 mb-2 opacity-50" />
+                <p>No tasks match the selected filter or query.</p>
+              </div>
             ) : (
               visibleTasks.map((task) => (
                 <article className="task-card" key={task._id}>
                   <div className="task-card__top">
-                    <div>
-                      <strong>{task.title}</strong>
-                      <p>{task.description || 'No description provided.'}</p>
+                    <div className="task-card__header-info">
+                      <strong className="task-card__title">{task.title}</strong>
+                      <p className="task-card__desc">{task.description || 'No detailed description.'}</p>
                     </div>
                     <div className="task-card__badges">
-                      <span className={`priority-pill priority-pill--${task.priority.toLowerCase()}`}>{task.priority}</span>
-                      <span className={task.completed ? 'status-pill status-pill--success' : 'status-pill'}>{task.status}</span>
+                      <span className={`priority-pill priority-pill--${task.priority.toLowerCase()}`}>
+                        {task.priority}
+                      </span>
+                      <span className={`status-pill status-pill--${task.status.toLowerCase().replace(/\s+/g, '-')}`}>
+                        {task.status}
+                      </span>
                     </div>
                   </div>
 
                   <div className="task-card__meta">
-                    <span>{task.category}</span>
-                    <span>{task.dueDate ? task.dueDate.slice(0, 10) : 'No due date'}</span>
+                    <span className="badge badge-subtle">{task.category}</span>
+                    <span className="flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span>{task.dueDate ? task.dueDate.slice(0, 10) : 'No due date'}</span>
+                    </span>
                   </div>
 
                   <div className="task-card__actions">
-                    <button type="button" className="secondary-action secondary-action--small" onClick={() => startEdit(task)}>
-                      Edit
+                    <button
+                      type="button"
+                      className="secondary-action secondary-action--small flex items-center gap-1"
+                      onClick={() => startEdit(task)}
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
                     </button>
-                    <button type="button" className="danger-action" onClick={() => void deleteTask(task._id)} disabled={busy}>
-                      Delete
+                    <button
+                      type="button"
+                      className="danger-action flex items-center gap-1"
+                      onClick={() => void deleteTask(task._id)}
+                      disabled={busy}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
                     </button>
                   </div>
                 </article>
@@ -248,3 +370,4 @@ export function TasksPage() {
     </div>
   )
 }
+

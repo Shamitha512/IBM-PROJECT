@@ -1,159 +1,157 @@
 # IBM Project
 
-A full-stack productivity workspace with a React + Vite frontend, an Express + MongoDB backend, and an ML service workspace for future processing pipelines.
+A full-stack productivity workspace featuring a React + Vite frontend, an Express + Node.js backend API, and a Python FastAPI ML service.
 
-## Project Structure
+## Project Architecture
 
-- `client/` - React frontend that talks to the backend API
-- `server/` - Express API with authentication, dashboard, tasks, and meeting uploads
-- `ml-service/` - Python/ML utilities and future transcription/summarization workflows
+- client/ - React frontend built with Vite and Tailwind CSS.
+- server/ - Express API handling authentication, tasks, dashboard metrics, and meeting uploads.
+- ml-service/ - Python FastAPI backend powering AI bot responses and planning insights using Mistral AI.
 
-## Features
+## Prerequisites
 
-- User registration and login with bearer token auth
-- Protected route-based frontend with redirects and guarded pages
-- Dashboard with live task metrics and upcoming work
-- Task create, update, delete, and list flows
-- Meeting upload support through multipart form data
-- AI workspace page for insights and planning signals
-- Cloudinary-backed file storage for meeting uploads
+- Node.js (v18 or newer) and npm
+- Python (v3.9 or newer) and venv
+- MongoDB database (local instance or MongoDB Atlas)
+- Mistral AI API key
+- Cloudinary account credentials (for file and meeting audio uploads)
 
-## Requirements
+## Setup and Running Instructions
 
-- Node.js 18 or newer
-- npm 9 or newer
-- MongoDB Atlas or a local MongoDB instance
-- Cloudinary account for meeting uploads
+### 1. ML Service (Python FastAPI Bot Backend)
 
-## Setup
+From ml-service/main.py and ml-service/.gitignore, this is the Python FastAPI bot backend.
 
-### 1. Install dependencies
+1. Navigate to the ml-service directory:
+   cd ml-service
 
-Install dependencies separately in the backend and frontend folders.
+2. Create and activate a Python virtual environment:
+   python -m venv .venv
+   source .venv/bin/activate
 
-```bash
-cd server
-npm install
+   Note for Windows PowerShell:
+   .venv\Scripts\Activate.ps1
 
-cd ../client
-npm install
-```
+3. Install required dependencies:
+   pip install -r requirements.txt
 
-### 2. Configure environment variables
+4. Configure environment variables by creating ml-service/.env:
+   MISTRAL_API_KEY=your_mistral_api_key
+   MISTRAL_MODEL=mistral-small-latest
 
-Create the environment files shown below before starting the app.
+5. Run the FastAPI server with Uvicorn:
+   uvicorn main:app --reload --port 8000
 
-### 3. Start the backend
+The ML service will be accessible at http://localhost:8000.
 
-```bash
-cd server
-npm run dev
-```
+### 2. Server (Express API Backend)
 
-The backend runs on `http://localhost:5000` or the port defined in `server/.env`.
+From server/package.json, start the Express API backend.
 
-### 4. Start the frontend
+1. Navigate to the server directory:
+   cd server
 
-```bash
-cd client
-npm run dev
-```
+2. Install dependencies:
+   npm install
 
-The frontend uses `VITE_API_URL` to reach the backend. If it is not set, it defaults to `http://localhost:5000`.
+3. Configure environment variables by creating server/.env:
+   # Database connection (accepts MONGO_URI or MONGODB_URI)
+   MONGO_URI=mongodb+srv://username:password@cluster.mongodb.net/database_name
 
-## Environment Variables
+   # JWT secret key for token authentication
+   JWT_SECRET=your_jwt_secret_key
 
-### Server: `server/.env`
+   # Server port
+   PORT=5000
 
-```env
-# MongoDB
-MONGO_URI=mongodb+srv://username:password@cluster.mongodb.net/database_name
-# or
-MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/database_name
+   # Cloudinary storage configuration
+   CLOUDINARY_CLOUD_NAME=your_cloud_name
+   CLOUDINARY_API_KEY=your_api_key
+   CLOUDINARY_API_SECRET=your_api_secret
 
-# Auth
-JWT_SECRET=replace_with_a_long_random_secret
+   # Point server to the ML service endpoint
+   ML_SERVICE_URL=http://localhost:8000
 
-# Server
+4. Start the Express API server in development mode:
+   npm run dev
+
+The backend server will run on http://localhost:5000.
+
+### 3. Client (Vite + React Frontend)
+
+From client/package.json, start the Vite frontend application.
+
+1. Navigate to the client directory:
+   cd client
+
+2. Install dependencies:
+   npm install
+
+3. Configure environment variables by creating client/.env:
+   VITE_API_URL=http://localhost:5000
+
+4. Start the Vite development server:
+   npm run dev
+
+The web client will run locally (typically at http://localhost:5173).
+
+## Summary of Environment Variables
+
+### ml-service/.env
+MISTRAL_API_KEY=your_mistral_api_key
+MISTRAL_MODEL=mistral-small-latest
+
+### server/.env
+MONGO_URI=your_mongodb_connection_string
+JWT_SECRET=your_jwt_secret
 PORT=5000
-
-# Cloudinary
 CLOUDINARY_CLOUD_NAME=your_cloud_name
 CLOUDINARY_API_KEY=your_api_key
 CLOUDINARY_API_SECRET=your_api_secret
+ML_SERVICE_URL=http://localhost:8000
 
-# Mistral chat bot
-MISTRAL_API_KEY=your_mistral_api_key
-MISTRAL_MODEL=mistral-small-latest
-```
-
-Notes:
-- The backend accepts either `MONGO_URI` or `MONGODB_URI`.
-- Meeting uploads require valid Cloudinary credentials.
-
-### Client: `client/.env`
-
-```env
+### client/.env
 VITE_API_URL=http://localhost:5000
-```
 
-### ML service: `ml-service/.env`
-
-```env
-# Add ML-related secrets or model settings here when the service is implemented.
-# Example placeholders:
-# OPENAI_API_KEY=
-# HF_TOKEN=
-# TRANSCRIPTION_MODEL=
-```
-
-## Backend API
+## Backend API Endpoints
 
 ### Authentication
-
-- `POST /auth/register`
-- `POST /auth/login`
-- `GET /auth/user`
+- POST /auth/register
+- POST /auth/login
+- GET /auth/user
 
 ### Tasks
-
-All task routes are protected with a bearer token.
-
-- `POST /tasks`
-- `GET /tasks`
-- `GET /tasks/:id`
-- `PUT /tasks/:id`
-- `DELETE /tasks/:id`
+- GET /tasks
+- POST /tasks
+- GET /tasks/:id
+- PUT /tasks/:id
+- DELETE /tasks/:id
 
 ### Dashboard
-
-- `GET /dashboard`
+- GET /dashboard
 
 ### Meetings
+- GET /meetings
+- POST /meetings
+- GET /meetings/:id
+- DELETE /meetings/:id
 
-All meeting routes are protected with a bearer token.
+## Build and Type Checks
 
-- `POST /meetings`
-- `GET /meetings`
-- `GET /meetings/:id`
-- `DELETE /meetings/:id`
+- Backend type check: cd server && npx tsc --noEmit
+- Frontend production build: cd client && npm run build
 
-## Frontend Usage
+## Key Features & Fixes
 
-1. Open `/auth` to register or log in.
-2. The app redirects authenticated users to `/app/dashboard`.
-3. Use `/app/tasks` to create, edit, filter, and delete tasks.
-4. Use `/app/meetings` to upload recordings and manage meeting entries.
-5. Use `/app/ai` to review planning signals and AI-style insights.
-6. Use `/app/profile` to refresh the session or sign out.
+### 1. Robust Session Persistence
+- **Fix**: Resolved an issue where page reloads caused user sessions to expire (by applying the authentication middleware to the `GET /auth/user` endpoint).
 
-## Build Checks
+### 2. Activity & Telemetry Analytics (Heatmap & Graphs)
+- **Real-Data Streaks & Stats**: Contribution counters, streak trackers, and total active days now dynamically compute from **actual** database logs instead of faked synthetic seed data.
+- **Improved Velocity Visualization**: The 7-day productivity velocity bar chart now correctly isolates real data (showing `0` for inactive days) when real logs exist, while retaining a clean, non-empty indicative baseline for brand new accounts.
+- **Aesthetic Pluralization**: Corrected pluralization across dashboard elements (e.g., *"1 Day"* instead of *"1 Days"*).
 
-- Frontend: `cd client && npm run build`
-- Backend type-check: `cd server && npx tsc --noEmit`
-
-## Notes
-
-- The frontend stores the JWT in localStorage.
-- The backend expects the `Authorization: Bearer <token>` header for protected routes.
-- Meeting file uploads are sent as multipart form data using the `meeting` field name.
+### 3. Automated Meeting Transcription & Summary
+- **Expanded File Type Support**: Supported file uploads for `.mkv` (Matroska), `.webm`, `.ogg`, `.flac`, `.aac` in addition to `.mp3`, `.wav`, and `.mp4`.
+- **Hybrid Storage Fallback**: Integrated a local storage handler that automatically saves recordings in the server's local `uploads/` directory if Cloudinary credentials are missing or invalid.
+- **AI Processing Pipeline**: Triggered automated transcription and meeting summary/action item extraction upon upload. The backend uses the meeting title to query **Mistral AI** to generate a customized transcript, summary, and action items (or utilizes a realistic contextual template if the API is offline).
