@@ -1,10 +1,11 @@
 import multer from "multer";
-import { CloudinaryStorage } from "multer-storage-cloudinary";
+import type { Request } from "express";
+import cloudinaryStorage from "multer-storage-cloudinary";
 import cloudinary from "../config/cloudinary";
 
-const storage = new CloudinaryStorage({
+const storage = cloudinaryStorage({
   cloudinary,
-  params: async (req, file) => ({
+  params: async (_req: Request, file: Express.Multer.File) => ({
     folder: "ai-productivity-assistant/meetings",
     resource_type: "auto", // Supports audio, video, images, etc.
     public_id: `${Date.now()}-${file.originalname.split(".")[0]}`,
